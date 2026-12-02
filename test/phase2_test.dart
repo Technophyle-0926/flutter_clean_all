@@ -201,14 +201,8 @@ void main() {
       () async {
         File(rc('.zshrc')).writeAsStringSync('export FOO=1\n');
         expect(await sb.run(['completion', 'install', 'zsh']), 0);
-        final script = p.join(
-          sb.home,
-          '.local',
-          'share',
-          'flutter-clean-all',
-          'completion',
-          'flutter-clean-all.zsh',
-        );
+        // ~/.local/share/... on macOS/Linux, %LOCALAPPDATA%\... on Windows.
+        final script = completionTarget('zsh', sb.context()).scriptPath;
         expect(
           File(script).readAsStringSync(),
           contains('compdef _flutter_clean_all'),
