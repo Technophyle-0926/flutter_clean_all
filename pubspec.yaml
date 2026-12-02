@@ -2,7 +2,7 @@ name: flutter_clean_all
 description: >-
   Run "flutter clean" on every Flutter project under your folders to reclaim
   disk space, with dry runs, exclusions and a config file.
-version: 1.0.0
+version: 1.1.0
 repository: https://github.com/Technophyle-0926/flutter_clean_all
 publish_to: none
 

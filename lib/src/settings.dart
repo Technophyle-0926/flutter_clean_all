@@ -25,6 +25,8 @@ class Settings {
     required this.minSizeBytes,
     required this.timeoutSeconds,
     required this.fallback,
+    required this.deep,
+    required this.olderThan,
     required this.logFile,
     required this.flutter,
     required this.configPath,
@@ -38,6 +40,12 @@ class Settings {
   final int minSizeBytes;
   final int timeoutSeconds;
   final bool fallback;
+
+  /// Also delete iOS/macOS Pods, Gradle and native build caches.
+  final bool deep;
+
+  /// Only clean projects with no activity for this long. Null = no limit.
+  final Duration? olderThan;
 
   /// Null when logging is turned off.
   final String? logFile;
@@ -55,6 +63,8 @@ const configKeys = {
   'min_size',
   'timeout',
   'fallback',
+  'deep',
+  'older_than',
   'log_file',
   'flutter',
 };
@@ -70,6 +80,8 @@ Settings loadSettings(Context ctx, [ArgResults? args]) {
   var minSize = parseSize(defaultMinSize);
   var timeout = defaultTimeout;
   var fallback = true;
+  var deep = false;
+  Duration? olderThan;
   String? logFile = defaultLogFilePath(ctx);
   String? flutter;
 
@@ -146,6 +158,25 @@ Settings loadSettings(Context ctx, [ArgResults? args]) {
       fallback = v;
       sources['fallback'] = Source.config;
     }
+    if (map.containsKey('deep')) {
+      final v = map['deep'];
+      if (v is! bool) {
+        throw ConfigException('${where('deep')} must be true or false');
+      }
+      deep = v;
+      sources['deep'] = Source.config;
+    }
+    if (map.containsKey('older_than')) {
+      final v = map['older_than'];
+      if (v != null && v != false) {
+        try {
+          olderThan = parseAge('$v');
+        } on FormatException catch (e) {
+          throw ConfigException('${where('older_than')}: ${e.message}');
+        }
+      }
+      sources['older_than'] = Source.config;
+    }
     if (map.containsKey('log_file')) {
       final v = map['log_file'];
       if (v == false) {
@@ -211,6 +242,18 @@ Settings loadSettings(Context ctx, [ArgResults? args]) {
       fallback = args.flag('fallback');
       sources['fallback'] = Source.flag;
     }
+    if (args.wasParsed('deep')) {
+      deep = args.flag('deep');
+      sources['deep'] = Source.flag;
+    }
+    if (args.wasParsed('older-than')) {
+      try {
+        olderThan = parseAge(args.option('older-than')!);
+      } on FormatException catch (e) {
+        throw ConfigException('--older-than: ${e.message}');
+      }
+      sources['older_than'] = Source.flag;
+    }
     if (args.wasParsed('log-file')) {
       logFile = expandHome(args.option('log-file')!, ctx);
       sources['log_file'] = Source.flag;
@@ -231,6 +274,8 @@ Settings loadSettings(Context ctx, [ArgResults? args]) {
     minSizeBytes: minSize,
     timeoutSeconds: timeout,
     fallback: fallback,
+    deep: deep,
+    olderThan: olderThan,
     logFile: logFile,
     flutter: flutter,
     configPath: configPath,

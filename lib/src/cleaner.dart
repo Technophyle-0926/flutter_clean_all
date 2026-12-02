@@ -108,12 +108,16 @@ class Cleaner {
     required this.globalFlutter,
     required this.timeout,
     required this.fallback,
+    this.deep = false,
   });
 
   final Context ctx;
   final String? globalFlutter;
   final Duration timeout;
   final bool fallback;
+
+  /// Also delete [deepFolders] after a successful clean.
+  final bool deep;
 
   Process? _current;
   bool cancelled = false;
@@ -126,6 +130,25 @@ class Cleaner {
   }
 
   Future<CleanResult> clean(String project) async {
+    final result = await _cleanArtifacts(project);
+    if (!deep ||
+        result.status == CleanStatus.failed ||
+        result.status == CleanStatus.stopped) {
+      return result;
+    }
+    final extra = cleanTargets(
+      project,
+      deep: true,
+    ).skip(artifactFolders.length);
+    if (await _deleteFolders(extra)) return result;
+    return CleanResult(
+      CleanStatus.failed,
+      'cleaned, but could not delete the --deep caches (Pods, Gradle, .cxx)',
+      result.output,
+    );
+  }
+
+  Future<CleanResult> _cleanArtifacts(String project) async {
     // FVM projects use their pinned SDK directly, never `fvm` itself: fvm
     // prompts to install a missing version and would hang a non-interactive run.
     final fvm = fvmFlutter(project, ctx);
@@ -156,7 +179,7 @@ class Cleaner {
     }
 
     if (!fallback) return CleanResult(CleanStatus.failed, reason, output);
-    return await _deleteArtifacts(project)
+    return await _deleteFolders(cleanTargets(project, deep: false))
         ? CleanResult(CleanStatus.fallback, reason, output)
         : CleanResult(
             CleanStatus.failed,
@@ -239,11 +262,11 @@ class Cleaner {
     return (ok: true, reason: null, output: output);
   }
 
-  Future<bool> _deleteArtifacts(String project) async {
+  Future<bool> _deleteFolders(Iterable<String> folders) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        for (final name in artifactFolders) {
-          final dir = Directory(p.join(project, name));
+        for (final path in folders) {
+          final dir = Directory(path);
           if (dir.existsSync()) dir.deleteSync(recursive: true);
         }
         return true;

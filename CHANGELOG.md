@@ -1,3 +1,12 @@
+## 1.1.0
+
+- `--deep`, or `deep: true` in the config, also removes `ios/Pods`, `macos/Pods`, `android/.gradle` and `android/app/.cxx`.
+- `--older-than <age>` (e.g. `30d`, `2w`, `12h`), or `older_than` in the config, cleans only projects that haven't been used for that long.
+- `completion install` and `completion uninstall` set up Tab completion for zsh, bash, fish or PowerShell, and can be undone. They back up the startup file first and support `--dry-run`.
+- New fish and PowerShell completion scripts.
+- Windows: name excludes match with either `/` or `\`, and the test suite runs on Windows.
+- Install from GitHub on any OS with `dart pub global activate --source git`.
+
 ## 1.0.0
 
 Rewrite of the original bash script in Dart.

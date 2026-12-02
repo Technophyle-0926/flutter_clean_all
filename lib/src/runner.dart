@@ -27,7 +27,7 @@ abstract final class ExitCode {
 
 enum _Mode { clean, dryRun, list }
 
-enum _State { pending, excluded, clean, small }
+enum _State { pending, excluded, recent, clean, small }
 
 class _Entry {
   _Entry(this.path, this.state, this.bytes);
@@ -188,11 +188,14 @@ Future<int> run(List<String> arguments, Context ctx) async {
     return ExitCode.usage;
   }
 
-  final modeLabel = switch (mode) {
-    _Mode.dryRun => ' (dry run)',
-    _Mode.list => ' (list)',
-    _Mode.clean => '',
-  };
+  final labels = [
+    if (mode == _Mode.dryRun) 'dry run',
+    if (mode == _Mode.list) 'list',
+    if (settings.deep) 'deep',
+    if (settings.olderThan != null)
+      'unused for ${formatAge(settings.olderThan!)}+',
+  ];
+  final modeLabel = labels.isEmpty ? '' : ' (${labels.join(', ')})';
   final header =
       '=== $executableName$modeLabel — ${_timestamp(DateTime.now())} ===';
   ui.line(ui.paint(header, _Ui.bold));
@@ -206,16 +209,24 @@ Future<int> run(List<String> arguments, Context ctx) async {
     for (final root in existingRoots) ...findFlutterProjects(root),
   }.toList()..sort();
 
+  final now = DateTime.now();
   final entries = <_Entry>[];
   for (final project in projects) {
     final matching = rules.where((r) => r.matches(project, ctx)).toList();
     for (final r in matching) {
       hits[r] = hits[r]! + 1;
     }
-    final artifacts = artifactFolders.map((n) => p.join(project, n)).toList();
+    final artifacts = cleanTargets(project, deep: settings.deep);
     if (matching.isNotEmpty) {
       final bytes = mode == _Mode.list ? measure(artifacts) : 0;
       entries.add(_Entry(project, _State.excluded, bytes));
+      continue;
+    }
+    final olderThan = settings.olderThan;
+    if (olderThan != null &&
+        now.difference(lastActivity(project)) < olderThan) {
+      final bytes = mode == _Mode.list ? measure(artifacts) : 0;
+      entries.add(_Entry(project, _State.recent, bytes));
       continue;
     }
     if (!artifacts.any((a) => Directory(a).existsSync())) {
@@ -246,6 +257,11 @@ Future<int> run(List<String> arguments, Context ctx) async {
 
   final pending = entries.where((e) => e.state == _State.pending).toList();
   final excludedCount = entries.where((e) => e.state == _State.excluded).length;
+  final recentCount = entries.where((e) => e.state == _State.recent).length;
+  // Only mentioned when --older-than is in use.
+  final recentPart = settings.olderThan == null
+      ? ''
+      : ', $recentCount recently used';
   final alreadyClean = entries
       .where((e) => e.state == _State.clean || e.state == _State.small)
       .length;
@@ -261,6 +277,8 @@ Future<int> run(List<String> arguments, Context ctx) async {
         case _State.excluded:
           ui.line(ui.row('excluded', sizeOf(e), show(e), _Ui.dim));
           continue;
+        case _State.recent:
+          row = ui.row('recent', sizeOf(e), show(e), _Ui.dim);
         case _State.clean:
           row = ui.row('clean', '-', show(e), _Ui.dim);
         case _State.small:
@@ -286,6 +304,7 @@ Future<int> run(List<String> arguments, Context ctx) async {
           'path': e.path,
           'status': switch (e.state) {
             _State.excluded => 'excluded',
+            _State.recent => 'recently-used',
             _State.clean => 'clean',
             _State.small => 'below-min-size',
             _State.pending => switch (e.result?.status) {
@@ -317,7 +336,8 @@ Future<int> run(List<String> arguments, Context ctx) async {
     ui.summary(
       '--- ${_plural(projects.length, 'Flutter project')}: '
       '${pending.length} to clean, $alreadyClean already clean, '
-      '$excludedCount excluded — would free ~${formatBytes(pendingBytes)}',
+      '$excludedCount excluded$recentPart — '
+      'would free ~${formatBytes(pendingBytes)}',
     );
     if (json) {
       printJson(
@@ -326,6 +346,7 @@ Future<int> run(List<String> arguments, Context ctx) async {
           'toClean': pending.length,
           'alreadyClean': alreadyClean,
           'excluded': excludedCount,
+          'recentlyUsed': recentCount,
           'bytesToFree': pendingBytes,
         }),
       );
@@ -338,7 +359,8 @@ Future<int> run(List<String> arguments, Context ctx) async {
   if (pending.isEmpty) {
     ui.summary(
       '--- ${_plural(projects.length, 'Flutter project')}: nothing '
-      'to clean, $alreadyClean already clean, $excludedCount excluded',
+      'to clean, $alreadyClean already clean, $excludedCount excluded'
+      '$recentPart',
     );
     if (json) {
       printJson(
@@ -347,6 +369,7 @@ Future<int> run(List<String> arguments, Context ctx) async {
           'cleaned': 0,
           'alreadyClean': alreadyClean,
           'excluded': excludedCount,
+          'recentlyUsed': recentCount,
           'failed': 0,
           'bytesFreed': 0,
         }, interrupted: false),
@@ -395,6 +418,7 @@ Future<int> run(List<String> arguments, Context ctx) async {
     globalFlutter: globalFlutter,
     timeout: Duration(seconds: settings.timeoutSeconds),
     fallback: settings.fallback,
+    deep: settings.deep,
   );
 
   StreamSubscription<ProcessSignal>? sigint;
@@ -462,8 +486,8 @@ Future<int> run(List<String> arguments, Context ctx) async {
   final interrupted = cleaner.cancelled;
   final summary =
       '--- ${_plural(projects.length, 'Flutter project')}: '
-      '$cleaned cleaned, $alreadyClean already clean, $excludedCount excluded, '
-      '$failed failed${interrupted ? ', stopped early' : ''} — '
+      '$cleaned cleaned, $alreadyClean already clean, $excludedCount excluded'
+      '$recentPart, $failed failed${interrupted ? ', stopped early' : ''} — '
       'freed ~${formatBytes(freed)}';
   ui.summary(summary);
   log.write(summary);
@@ -483,6 +507,7 @@ Future<int> run(List<String> arguments, Context ctx) async {
         'cleaned': cleaned,
         'alreadyClean': alreadyClean,
         'excluded': excludedCount,
+        'recentlyUsed': recentCount,
         'failed': failed,
         'bytesFreed': freed,
       }, interrupted: interrupted),

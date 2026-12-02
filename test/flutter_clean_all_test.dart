@@ -1,6 +1,3 @@
-@TestOn('mac-os || linux')
-library;
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -167,7 +164,7 @@ void main() {
     });
 
     test('falls back to deleting when flutter clean fails', () async {
-      sb.fakeFlutter('exit 1');
+      sb.fakeFlutter(FakeFlutter.fails);
       final app = sb.project('dev/app', artifactBytes: 2 * mb);
       expect(await sb.run(['-y', p.join(sb.home, 'dev')]), ExitCode.ok);
       expect(sb.hasArtifacts(app), isFalse);
@@ -175,7 +172,7 @@ void main() {
     });
 
     test('--no-fallback reports a failure with exit 1', () async {
-      sb.fakeFlutter('exit 1');
+      sb.fakeFlutter(FakeFlutter.fails);
       final app = sb.project('dev/app', artifactBytes: 2 * mb);
       expect(
         await sb.run(['-y', '--no-fallback', p.join(sb.home, 'dev')]),
@@ -187,7 +184,7 @@ void main() {
     });
 
     test('a hanging flutter clean is stopped by --timeout', () async {
-      sb.fakeFlutter('sleep 30');
+      sb.fakeFlutter(FakeFlutter.hangs);
       final app = sb.project('dev/app', artifactBytes: 2 * mb);
       final watch = Stopwatch()..start();
       expect(
@@ -202,7 +199,7 @@ void main() {
     test(
       'FVM project without its pinned SDK falls back, never calls flutter',
       () async {
-        sb.fakeFlutter(r'touch "$HOME/called"; rm -rf build .dart_tool');
+        sb.fakeFlutter(FakeFlutter.recordsCall);
         final app = sb.project('dev/app', artifactBytes: 2 * mb, fvm: true);
         await sb.run(['-y', '-v', p.join(sb.home, 'dev')]);
         expect(sb.hasArtifacts(app), isFalse);
@@ -260,7 +257,7 @@ void main() {
       } finally {
         holder.kill();
       }
-    });
+    }, skip: Platform.isWindows ? 'uses POSIX file locks via python3' : null);
   });
 
   group('config', () {
@@ -325,7 +322,7 @@ min_size: 1MB
         sb.out.toString(),
         contains('complete -o filenames -F _flutter_clean_all'),
       );
-      expect(await sb.run(['completion', 'fish']), ExitCode.usage);
+      expect(await sb.run(['completion', 'nushell']), ExitCode.usage);
     });
   });
 }

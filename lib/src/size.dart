@@ -67,3 +67,25 @@ int measure(Iterable<String> paths) {
   }
   return total;
 }
+
+final _agePattern = RegExp(r'^\s*(\d+)\s*([hdw])\s*$', caseSensitive: false);
+
+/// Parses "12h", "30d", "2w" into a [Duration].
+Duration parseAge(String input) {
+  final m = _agePattern.firstMatch(input);
+  if (m == null) {
+    throw FormatException(
+      'invalid age "$input" (use a whole number with h, d or w, e.g. 12h, 30d, 2w)',
+    );
+  }
+  final n = int.parse(m[1]!);
+  return switch (m[2]!.toLowerCase()) {
+    'h' => Duration(hours: n),
+    'd' => Duration(days: n),
+    _ => Duration(days: n * 7),
+  };
+}
+
+/// 30 days -> "30d", 36 hours -> "36h".
+String formatAge(Duration d) =>
+    d.inHours % 24 == 0 ? '${d.inDays}d' : '${d.inHours}h';

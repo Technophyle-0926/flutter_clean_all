@@ -5,6 +5,7 @@ import 'package:args/args.dart';
 import 'app_paths.dart';
 import 'cli.dart';
 import 'completion.dart';
+import 'completion_install.dart';
 import 'context.dart';
 import 'settings.dart';
 import 'size.dart';
@@ -113,6 +114,12 @@ int _config(List<String> args, Context ctx) {
         ('min_size', formatBytes(s.minSizeBytes), src('min_size')),
         ('timeout', '${s.timeoutSeconds}s', src('timeout')),
         ('fallback', '${s.fallback}', src('fallback')),
+        ('deep', '${s.deep}', src('deep')),
+        (
+          'older_than',
+          s.olderThan == null ? '(off)' : formatAge(s.olderThan!),
+          src('older_than'),
+        ),
         (
           'flutter',
           s.flutter == null ? '(found on PATH)' : displayPath(s.flutter!, ctx),
@@ -129,7 +136,9 @@ int _config(List<String> args, Context ctx) {
           : ' (not created yet; run "$executableName config init")';
       ctx.out.writeln('Config file: ${displayPath(path, ctx)}$note');
       for (final (key, value, source) in rows) {
-        ctx.out.writeln('  ${key.padRight(9)} ${value.padRight(40)} [$source]');
+        ctx.out.writeln(
+          '  ${key.padRight(10)} ${value.padRight(40)} [$source]',
+        );
       }
       return 0;
 
@@ -170,6 +179,12 @@ timeout: $defaultTimeout
 # If "flutter clean" fails, delete build/ and .dart_tool/ directly.
 fallback: true
 
+# Also delete ios/Pods, macos/Pods, android/.gradle and android/app/.cxx.
+deep: false
+
+# Only clean projects not used for this long (e.g. 12h, 30d, 2w), or false.
+older_than: false
+
 # Flutter executable or SDK folder. Unset = found on PATH.
 # flutter: ~/flutter
 
@@ -183,29 +198,66 @@ fallback: true
 const _completionUsage =
     '''
 Usage:
-  $executableName completion zsh    Add to ~/.zshrc:   source <($executableName completion zsh)
-  $executableName completion bash   Add to ~/.bashrc:  source <($executableName completion bash)''';
+  $executableName completion install [shell] [--dry-run]    Set up Tab completion (shell: detected if omitted)
+  $executableName completion uninstall [shell] [--dry-run]  Remove it again
+  $executableName completion <zsh|bash|fish|powershell>      Print the completion script
+
+install writes the script to a data folder and adds a short, marked block to your
+shell's startup file (~/.zshrc, ~/.bashrc or the PowerShell profile) after backing
+it up. fish needs no startup-file change. Re-run install after upgrading.''';
 
 int _completion(List<String> args, Context ctx) {
-  if (args.isEmpty) {
-    return _usageError(ctx, 'completion needs a shell', _completionUsage);
+  final parser = ArgParser()
+    ..addFlag('dry-run', abbr: 'n', negatable: false)
+    ..addFlag('help', abbr: 'h', negatable: false);
+  final ArgResults r;
+  try {
+    r = parser.parse(args);
+  } on ArgParserException catch (e) {
+    return _usageError(ctx, e.message, _completionUsage);
   }
-  if (args.first == '-h' || args.first == '--help') {
+  if (r.flag('help')) {
     ctx.out.writeln(_completionUsage);
     return 0;
   }
-  final parser = buildParser();
-  switch (args.first) {
-    case 'zsh':
-      ctx.out.write(zshCompletion(parser));
-      return 0;
-    case 'bash':
-      ctx.out.write(bashCompletion(parser));
-      return 0;
+  if (r.rest.isEmpty) {
+    return _usageError(
+      ctx,
+      'completion needs a shell or an action',
+      _completionUsage,
+    );
   }
-  return _usageError(
-    ctx,
-    'unsupported shell "${args.first}" (supported: zsh, bash)',
-    _completionUsage,
-  );
+  final action = r.rest.first;
+  if (supportedShells.contains(action)) {
+    ctx.out.write(completionScript(action, buildParser()));
+    return 0;
+  }
+  if (action != 'install' && action != 'uninstall') {
+    return _usageError(
+      ctx,
+      'unknown completion action or shell "$action" '
+      '(shells: ${supportedShells.join(', ')})',
+      _completionUsage,
+    );
+  }
+  final shell = r.rest.length > 1 ? r.rest[1] : detectShell(ctx);
+  if (shell == null) {
+    return _usageError(
+      ctx,
+      'could not detect your shell; name it, e.g. '
+      '"$executableName completion $action zsh"',
+      _completionUsage,
+    );
+  }
+  try {
+    return action == 'install'
+        ? installCompletion(shell, ctx, dryRun: r.flag('dry-run'))
+        : uninstallCompletion(shell, ctx, dryRun: r.flag('dry-run'));
+  } on InstallException catch (e) {
+    ctx.err.writeln('$executableName: $e');
+    return 2;
+  } on FileSystemException catch (e) {
+    ctx.err.writeln('$executableName: ${e.message}: ${e.path}');
+    return 1;
+  }
 }

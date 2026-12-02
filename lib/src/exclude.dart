@@ -45,6 +45,8 @@ class NameRule extends ExcludeRule {
     final shown = p.isWithin(ctx.home, project)
         ? p.relative(project, from: ctx.home)
         : project;
-    return shown.toLowerCase().contains(raw.toLowerCase());
+    // Compare with "/" on every OS, so "work/app" also matches on Windows.
+    String norm(String s) => s.replaceAll(r'\', '/').toLowerCase();
+    return norm(shown).contains(norm(raw));
   }
 }

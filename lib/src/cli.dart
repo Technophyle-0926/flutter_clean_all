@@ -41,6 +41,20 @@ ArgParser buildParser() => ArgParser(usageLineLength: 100)
     negatable: false,
     help: 'Clean without asking for confirmation.',
   )
+  ..addFlag(
+    'deep',
+    defaultsTo: null,
+    help:
+        'Also delete ios/Pods, macos/Pods, android/.gradle and '
+        'android/app/.cxx. They are rebuilt by the next build. (default: off)',
+  )
+  ..addOption(
+    'older-than',
+    valueHelp: 'age',
+    help:
+        'Only clean projects not used for this long, e.g. 12h, 30d, 2w. '
+        'Used = pub get, a build, a pubspec edit or git activity.',
+  )
   ..addOption(
     'min-size',
     valueHelp: 'size',
@@ -115,7 +129,8 @@ Run "flutter clean" on every Flutter project under your folders and reclaim disk
 Usage:
   $executableName [options] [folder ...]
   $executableName config <init|show|path>
-  $executableName completion <zsh|bash>
+  $executableName completion <zsh|bash|fish|powershell>
+  $executableName completion <install|uninstall> [shell]
 
 Projects are found on every run: any folder whose pubspec.yaml depends on the
 Flutter SDK. Folders default to "roots" in the config file, or the current
@@ -128,6 +143,9 @@ Examples:
   $executableName                     Clean everything under your roots (asks first)
   $executableName -y ~/Dev/Work       Clean one folder without asking
   $executableName -x . -x my_app      Skip the current project and paths containing "my_app"
+  $executableName --older-than 30d    Clean only projects unused for 30 days
+  $executableName --deep -n           Preview a deep clean (Pods, Gradle caches too)
+  $executableName completion install  Set up Tab completion for your shell
   $executableName --list --json       Inventory of projects as JSON
 
 Exit codes:
