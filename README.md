@@ -1,5 +1,7 @@
 # flutter-clean-all
 
+[![CI](https://github.com/Technophyle-0926/flutter_clean_all/actions/workflows/ci.yml/badge.svg)](https://github.com/Technophyle-0926/flutter_clean_all/actions/workflows/ci.yml)
+
 Run `flutter clean` on every Flutter project under your folders and reclaim disk space.
 
 Projects are found on every run (any folder whose `pubspec.yaml` depends on the Flutter SDK), so new projects are picked up automatically.
@@ -7,9 +9,9 @@ Projects are found on every run (any folder whose `pubspec.yaml` depends on the 
 ```text
 $ flutter-clean-all -n
 === flutter-clean-all (dry run) — 2026-12-02 10:55:03 ===
-  would clean 1.2 GB     ~/Dev/Work/client-app
-  would clean 640.3 MB   ~/Dev/Personal/side_project
-  excluded    -          ~/Dev/Personal/current_thing
+  would clean 1.2 GB     ~/Projects/client-app
+  would clean 640.3 MB   ~/Projects/side_project
+  excluded    -          ~/Projects/current_thing
 --- 41 Flutter projects: 2 to clean, 38 already clean, 1 excluded — would free ~1.8 GB
 ```
 
@@ -27,6 +29,7 @@ $ flutter-clean-all -n
 - **Safe to interrupt.** Ctrl-C stops after the current project and still prints a summary. A lock file stops two runs from overlapping.
 - **Config file**, `--json` output, a log file, colors (`NO_COLOR` is respected), and `--quiet`/`--verbose`.
 - **Tab completion** for zsh, bash, fish and PowerShell, set up with one command.
+- **Runs on a schedule** (`schedule install`) using launchd, Task Scheduler or cron.
 - **Works on macOS, Windows and Linux.**
 
 ## Install
@@ -45,7 +48,9 @@ This installs `flutter-clean-all` into Dart's global bin folder:
 
 That folder must be on your `PATH`. Dart prints a warning if it isn't. Run the same command again to update.
 
-The repository is private, so git needs your GitHub login. If the clone fails, run `gh auth setup-git` once on that machine (requires the [GitHub CLI](https://cli.github.com)), or use the SSH URL `git@github.com:Technophyle-0926/flutter_clean_all.git`.
+### Download a release
+
+Each [release](https://github.com/Technophyle-0926/flutter_clean_all/releases) has ready-to-run binaries for Linux (x64), macOS (Apple Silicon) and Windows (x64), plus a `SHA256SUMS.txt`. Unpack the binary into a folder on your `PATH`. On macOS, the first run may be blocked because the binary isn't notarized; allow it with `xattr -d com.apple.quarantine flutter-clean-all`. On an Intel Mac, use one of the other install methods.
 
 ### As a native binary (starts faster)
 
@@ -62,7 +67,7 @@ On Windows, add `%LOCALAPPDATA%\Programs\flutter-clean-all` to your user `PATH` 
 ### After installing
 
 ```sh
-flutter-clean-all config init ~/Dev    # tell it where your projects are
+flutter-clean-all config init ~/Projects    # tell it where your projects are
 flutter-clean-all completion install   # optional: Tab completion for your shell
 ```
 
@@ -81,7 +86,7 @@ Folders default to `roots` in the config file, or to the current folder if none 
 |---|---|
 | `flutter-clean-all -n` | Preview what would be cleaned |
 | `flutter-clean-all` | Clean everything under your roots (asks first) |
-| `flutter-clean-all -y ~/Dev/Work` | Clean one folder without asking |
+| `flutter-clean-all -y ~/Projects/work` | Clean one folder without asking |
 | `flutter-clean-all -x . -x my_app` | Skip the current project and paths containing "my_app" |
 | `flutter-clean-all -l --json` | Inventory of projects as JSON |
 | `flutter-clean-all --older-than 30d` | Clean only projects unused for 30 days |
@@ -102,7 +107,7 @@ A project counts as **used** when it last had a `pub get`, a build, a `pubspec.y
 ## Configuration
 
 ```sh
-flutter-clean-all config init ~/Dev/Personal ~/Dev/Work   # create the config with these roots
+flutter-clean-all config init ~/Projects ~/Work           # create the config with these roots
 flutter-clean-all config show                             # show the settings in effect and where each comes from
 ```
 
@@ -110,8 +115,8 @@ The config file is `~/.config/flutter-clean-all/config.yaml` (`%APPDATA%\flutter
 
 ```yaml
 roots:
-  - ~/Dev/Personal
-  - ~/Dev/Work
+  - ~/Projects
+  - ~/Work
 exclude: []          # folder paths, or parts of project paths
 min_size: 1MB
 timeout: 180
@@ -123,6 +128,30 @@ older_than: false    # or e.g. 30d, 2w, 12h
 ```
 
 Settings are applied in this order, with later ones winning: built-in defaults, then the config file, then environment variables (`FLUTTER_CLEAN_ALL_ROOTS`, `FLUTTER_CLEAN_ALL_CONFIG`), then command-line flags. `-x` adds to the config's `exclude` list instead of replacing it.
+
+## Run it on a schedule
+
+```sh
+flutter-clean-all schedule install                       # every Sunday at 10:00, cleaning projects unused for 30 days
+flutter-clean-all schedule install --every daily --at 21:00 -- --older-than 14d --deep
+flutter-clean-all schedule status
+flutter-clean-all schedule uninstall
+```
+
+Each OS's own scheduler is used:
+
+| OS | Scheduler | What is created |
+|---|---|---|
+| macOS | launchd | `~/Library/LaunchAgents/dev.flutter-clean-all.plist` |
+| Windows | Task Scheduler | a task named `flutter-clean-all` |
+| Linux | cron | a marked block in your crontab |
+
+How scheduled runs behave:
+- Each run uses `--yes --quiet` plus the options after `--`. The default is `--older-than 30d`, so projects you're working on are left alone.
+- Results go to the normal log file.
+- On macOS and Windows, a run missed while the computer was asleep or off happens the next time it's awake.
+- Options after `--` are checked when you install, so a typo can't break a run that happens later in the background.
+- `--dry-run` shows what `install` or `uninstall` would change.
 
 ## Shell completion
 

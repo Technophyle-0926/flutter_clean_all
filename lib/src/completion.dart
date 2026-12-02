@@ -8,9 +8,11 @@ const supportedShells = ['zsh', 'bash', 'fish', 'powershell'];
 const _subcommands = {
   'config': 'Create, show or locate the config file',
   'completion': 'Print, install or uninstall shell completion',
+  'schedule': 'Run automatically on a schedule',
 };
 const _configActions = ['init', 'show', 'path'];
 const _completionActions = [...supportedShells, 'install', 'uninstall'];
+const _scheduleActions = ['install', 'status', 'uninstall'];
 
 /// Options whose value is a folder or a file, for path completion.
 const _folderValues = {'exclude'};
@@ -97,6 +99,7 @@ _flutter_clean_all() {
   case \${words[2]} in
     config) _arguments '2:action:(${_configActions.join(' ')})' '--force[Overwrite an existing config]' '*:root folder:_files -/'; return ;;
     completion) _arguments '2:shell or action:(${_completionActions.join(' ')})' '3:shell:(${supportedShells.join(' ')})' '--dry-run[Only show what would change]'; return ;;
+    schedule) _arguments '2:action:(${_scheduleActions.join(' ')})' '--every[How often]:frequency:(daily weekly monthly)' '--day[Day for weekly runs]:day:(sun mon tue wed thu fri sat)' '--at[Time, 24-hour]:time (HH\\:MM):' '--dry-run[Only show what would change]'; return ;;
   esac
   _arguments -s \\
     ${specs.join(' \\\n    ')} \\
@@ -154,6 +157,18 @@ _flutter_clean_all() {
         COMPREPLY=(\$(compgen -W "${supportedShells.join(' ')} --dry-run" -- "\$cur"))
       fi
       return ;;
+    schedule)
+      if [[ \$COMP_CWORD -eq 2 ]]; then
+        COMPREPLY=(\$(compgen -W "${_scheduleActions.join(' ')}" -- "\$cur"))
+      else
+        case "\$prev" in
+          --every) COMPREPLY=(\$(compgen -W "daily weekly monthly" -- "\$cur")) ;;
+          --day) COMPREPLY=(\$(compgen -W "sun mon tue wed thu fri sat" -- "\$cur")) ;;
+          --at) ;;
+          *) COMPREPLY=(\$(compgen -W "--every --day --at --dry-run" -- "\$cur")) ;;
+        esac
+      fi
+      return ;;
   esac
   if [[ "\$cur" == -* ]]; then
     COMPREPLY=(\$(compgen -W "${words.join(' ')}" -- "\$cur"))
@@ -179,6 +194,7 @@ String fishCompletion(ArgParser parser) {
       '$c -n __fish_use_subcommand -a ${e.key} -d ${q(e.value)}',
     "$c -n '__fish_seen_subcommand_from config' -f -a ${q(_configActions.join(' '))}",
     "$c -n '__fish_seen_subcommand_from completion' -f -a ${q(_completionActions.join(' '))}",
+    "$c -n '__fish_seen_subcommand_from schedule' -f -a ${q(_scheduleActions.join(' '))}",
     '',
     for (final o in _options(parser))
       [
@@ -220,6 +236,7 @@ Register-ArgumentCompleter -Native -CommandName '$executableName', '$executableN
     \$subcommands = @{
         'config'     = @(${_configActions.map(q).join(', ')})
         'completion' = @(${_completionActions.map(q).join(', ')})
+        'schedule'   = @(${_scheduleActions.map(q).join(', ')})
     }
     \$options = @(
 $options,

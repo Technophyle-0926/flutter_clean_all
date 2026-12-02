@@ -6,12 +6,13 @@ import 'app_paths.dart';
 import 'cli.dart';
 import 'completion.dart';
 import 'completion_install.dart';
+import 'schedule.dart';
 import 'context.dart';
 import 'settings.dart';
 import 'size.dart';
 import 'version.dart';
 
-const subcommands = {'config', 'completion'};
+const subcommands = {'config', 'completion', 'schedule'};
 
 Future<int> runSubcommand(String name, List<String> args, Context ctx) async {
   switch (name) {
@@ -19,6 +20,8 @@ Future<int> runSubcommand(String name, List<String> args, Context ctx) async {
       return _config(args, ctx);
     case 'completion':
       return _completion(args, ctx);
+    case 'schedule':
+      return _schedule(args, ctx);
   }
   throw ArgumentError.value(name, 'name', 'unknown subcommand');
 }
@@ -260,4 +263,88 @@ int _completion(List<String> args, Context ctx) {
     ctx.err.writeln('$executableName: ${e.message}: ${e.path}');
     return 1;
   }
+}
+
+// --- schedule --------------------------------------------------------------
+
+const _scheduleUsage =
+    '''
+Usage:
+  $executableName schedule install [--every weekly] [--day sun] [--at 10:00] [--dry-run] [-- run options]
+  $executableName schedule status
+  $executableName schedule uninstall [--dry-run]
+
+Runs $executableName automatically using your OS's scheduler: launchd on macOS,
+Task Scheduler on Windows, cron on Linux. Each run uses --yes --quiet plus the
+run options after "--" (default: --older-than 30d), and writes to the
+usual log file. A run missed while the computer is asleep or off happens the
+next time it is awake (macOS and Windows).
+
+Options:
+  --every <daily|weekly|monthly>   How often (default: weekly)
+  --day <sun..sat>                 Day for weekly runs (default: sun)
+  --at <HH:MM>                     Time, 24-hour (default: 10:00)
+  -n, --dry-run                    Show what would change
+
+Examples:
+  $executableName schedule install
+  $executableName schedule install --every daily --at 21:00 -- --older-than 14d --deep''';
+
+int _schedule(List<String> args, Context ctx) {
+  final parser = ArgParser()
+    ..addOption('every', defaultsTo: 'weekly')
+    ..addOption('day', defaultsTo: 'sun')
+    ..addOption('at', defaultsTo: '10:00')
+    ..addFlag('dry-run', abbr: 'n', negatable: false)
+    ..addFlag('help', abbr: 'h', negatable: false);
+  final ArgResults r;
+  try {
+    r = parser.parse(args);
+  } on ArgParserException catch (e) {
+    return _usageError(ctx, e.message, _scheduleUsage);
+  }
+  if (r.flag('help')) {
+    ctx.out.writeln(_scheduleUsage);
+    return 0;
+  }
+  if (r.rest.isEmpty) {
+    return _usageError(ctx, 'schedule needs an action', _scheduleUsage);
+  }
+  final action = r.rest.first;
+  final dryRun = r.flag('dry-run');
+  try {
+    switch (action) {
+      case 'status':
+        return scheduleStatus(ctx);
+      case 'uninstall':
+        return uninstallSchedule(ctx, dryRun: dryRun);
+      case 'install':
+        final runArgs = r.rest.length > 1 ? r.rest.sublist(1) : defaultRunArgs;
+        // Catch mistakes now rather than in a silent background run.
+        try {
+          buildParser().parse(runArgs);
+        } on ArgParserException catch (e) {
+          return _usageError(ctx, 'run option: ${e.message}', _scheduleUsage);
+        }
+        final exe = findExecutable(ctx);
+        if (exe == null) {
+          ctx.err.writeln(
+            '$executableName: could not find the installed $executableName '
+            'on PATH; install it first (see README)',
+          );
+          return 2;
+        }
+        final schedule = Schedule.parse(
+          every: r.option('every')!,
+          day: r.option('day')!,
+          at: r.option('at')!,
+          command: [exe, '--yes', '--quiet', ...runArgs],
+        );
+        return installSchedule(schedule, ctx, dryRun: dryRun);
+    }
+  } on ScheduleException catch (e) {
+    ctx.err.writeln('$executableName: $e');
+    return 2;
+  }
+  return _usageError(ctx, 'unknown schedule action "$action"', _scheduleUsage);
 }

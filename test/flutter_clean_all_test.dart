@@ -292,7 +292,7 @@ min_size: 1MB
         expect(File(sb.configPath).readAsStringSync(), contains("'~/dev'"));
         expect(await sb.run(['config', 'init']), ExitCode.usage);
         expect(await sb.run(['config', 'show']), ExitCode.ok);
-        expect(sb.out.toString(), contains('~/dev'));
+        expect(sb.out.toString(), contains(p.join('~', 'dev')));
         expect(sb.out.toString(), contains('[config]'));
       },
     );

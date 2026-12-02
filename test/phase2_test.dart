@@ -190,7 +190,7 @@ void main() {
         final r = Process.runSync(shell, ['-n', file.path]);
         expect(r.exitCode, 0, reason: '$shell: ${r.stderr}');
       }
-    }, skip: Platform.isWindows ? 'no zsh/bash on Windows' : null);
+    }, skip: _hasZshAndBash ? null : 'needs zsh and bash installed');
   });
 
   group('completion install / uninstall', () {
@@ -307,3 +307,9 @@ void main() {
     expect(withoutBlock(added), original);
   });
 }
+
+final _hasZshAndBash =
+    !Platform.isWindows &&
+    ['zsh', 'bash'].every(
+      (sh) => Process.runSync('sh', ['-c', 'command -v $sh']).exitCode == 0,
+    );

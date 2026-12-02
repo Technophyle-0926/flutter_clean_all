@@ -1,3 +1,9 @@
+## 1.2.0
+
+- `schedule install`, `schedule status` and `schedule uninstall` run the tool automatically with launchd (macOS), Task Scheduler (Windows) or cron (Linux). Options: `--every daily|weekly|monthly`, `--day` and `--at`. Run options go after `--` and default to `--older-than 30d`.
+- GitHub Actions: CI on macOS, Windows and Linux. Pushing a version tag builds release binaries for each OS.
+- The README and `--help` use neutral example paths.
+
 ## 1.1.0
 
 - `--deep`, or `deep: true` in the config, also removes `ios/Pods`, `macos/Pods`, `android/.gradle` and `android/app/.cxx`.

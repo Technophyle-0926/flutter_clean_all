@@ -1,0 +1,85 @@
+# Builds native binaries and publishes a GitHub release.
+# Runs only when a version tag like v1.2.0 is pushed (or by hand for an existing tag).
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v1.2.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: macos-latest, target: macos-arm64 }
+          - { os: windows-latest, target: windows-x64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Check the tag matches pubspec.yaml
+        shell: bash
+        run: |
+          grep -qx "version: ${TAG#v}" pubspec.yaml || {
+            echo "pubspec.yaml version does not match $TAG"
+            exit 1
+          }
+      - run: dart pub get
+      - name: Compile and package
+        shell: bash
+        run: |
+          mkdir -p dist
+          name="flutter-clean-all-$TAG-${{ matrix.target }}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            dart compile exe bin/flutter_clean_all.dart -o dist/flutter-clean-all.exe
+            (cd dist && 7z a "$name.zip" flutter-clean-all.exe >/dev/null && rm flutter-clean-all.exe)
+          else
+            dart compile exe bin/flutter_clean_all.dart -o dist/flutter-clean-all
+            tar -czf "dist/$name.tar.gz" -C dist flutter-clean-all && rm dist/flutter-clean-all
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          retention-days: 3
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && sha256sum * > SHA256SUMS.txt
+          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes

@@ -131,6 +131,7 @@ Usage:
   $executableName config <init|show|path>
   $executableName completion <zsh|bash|fish|powershell>
   $executableName completion <install|uninstall> [shell]
+  $executableName schedule <install|status|uninstall>
 
 Projects are found on every run: any folder whose pubspec.yaml depends on the
 Flutter SDK. Folders default to "roots" in the config file, or the current
@@ -141,7 +142,7 @@ ${_indent(parser.usage)}
 Examples:
   $executableName -n                  Preview what would be cleaned
   $executableName                     Clean everything under your roots (asks first)
-  $executableName -y ~/Dev/Work       Clean one folder without asking
+  $executableName -y ~/Projects/work  Clean one folder without asking
   $executableName -x . -x my_app      Skip the current project and paths containing "my_app"
   $executableName --older-than 30d    Clean only projects unused for 30 days
   $executableName --deep -n           Preview a deep clean (Pods, Gradle caches too)

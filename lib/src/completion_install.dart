@@ -126,27 +126,37 @@ CompletionTarget completionTarget(String shell, Context ctx) {
   );
 }
 
-/// [content] with our block added or replaced. Keeps the file's line endings.
-String withBlock(String content, List<String> lines) {
+/// [content] with a marked block added or replaced. Keeps the file's line
+/// endings. The markers default to the completion block's.
+String withBlock(
+  String content,
+  List<String> lines, {
+  String begin = beginMarker,
+  String end = endMarker,
+}) {
   final nl = content.contains('\r\n') ? '\r\n' : '\n';
-  final block = [beginMarker, ...lines, endMarker].join(nl);
-  final start = content.indexOf(beginMarker);
-  final end = content.indexOf(endMarker);
-  if (start != -1 && end > start) {
-    return content.replaceRange(start, end + endMarker.length, block);
+  final block = [begin, ...lines, end].join(nl);
+  final from = content.indexOf(begin);
+  final to = content.indexOf(end);
+  if (from != -1 && to > from) {
+    return content.replaceRange(from, to + end.length, block);
   }
   if (content.isEmpty) return '$block$nl';
   final sep = content.endsWith(nl) ? nl : '$nl$nl';
   return '$content$sep$block$nl';
 }
 
-/// [content] with our block (and the blank line before it) removed.
-String withoutBlock(String content) {
-  final start = content.indexOf(beginMarker);
-  final end = content.indexOf(endMarker);
-  if (start == -1 || end < start) return content;
+/// [content] with a marked block (and the blank line before it) removed.
+String withoutBlock(
+  String content, {
+  String begin = beginMarker,
+  String end = endMarker,
+}) {
+  final start = content.indexOf(begin);
+  final stop = content.indexOf(end);
+  if (start == -1 || stop < start) return content;
   var from = start;
-  var to = end + endMarker.length;
+  var to = stop + end.length;
   // Take the line break after the block, and one blank line before it.
   if (content.startsWith('\r\n', to)) {
     to += 2;

@@ -155,6 +155,7 @@ class Sandbox {
     bool terminal = false,
     String? answer,
     Map<String, String> env = const {},
+    HostOs? os,
   }) {
     out.clear();
     err.clear();
@@ -168,7 +169,7 @@ class Sandbox {
       },
       out: out,
       err: err,
-      os: hostOs,
+      os: os ?? hostOs,
       tempDir: home,
       stdinIsTerminal: terminal,
       stdoutIsTerminal: false,
